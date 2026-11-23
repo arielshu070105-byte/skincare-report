@@ -1,0 +1,32 @@
+name: 清理舊的執行紀錄
+
+# 2026-11-23新增:cron-job.org每分鐘觸發一次保養品雲端同步,執行紀錄會無限累積(曾經一次
+# 累積到近4萬筆,手動清理花了快一天)。這支workflow每週自動跑一次,只保留最近7天的執行
+# 紀錄,刪掉更早的,不用再手動清。用內建的GITHUB_TOKEN呼叫刪除API就有權限,不需要額外的PAT。
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "0 18 * * 0" # 每週日UTC18:00(台灣時間週一凌晨2點),這支不急,原生schedule的延遲無妨
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 刪除7天前的執行紀錄(保留最近的)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REPO="${{ github.repository }}"
+          CUTOFF=$(date -d "7 days ago" +%s)
+          for WF in sheet-sync.yml cleanup-runs.yml; do
+            gh api "repos/${REPO}/actions/workflows/${WF}/runs" --paginate -q '.workflow_runs[] | "\(.id) \(.created_at)"' | \
+            while read -r id created_at; do
+              created_ts=$(date -d "$created_at" +%s)
+              if [ "$created_ts" -lt "$CUTOFF" ]; then
+                gh api -X DELETE "repos/${REPO}/actions/runs/${id}" || true
+              fi
+            done
+          done
