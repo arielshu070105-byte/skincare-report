@@ -1706,13 +1706,17 @@ window.setAdjustMode = function (mode) {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   });
   renderAdjustOptions(); // 換模式時重置商品選擇,避免選到另一個模式下不適用的選項
-  document.getElementById("adjustSingleSection").style.display = mode === "restock" ? "none" : "";
-  document.getElementById("adjustMultiSection").style.display = mode === "restock" ? "" : "none";
+  // 進貨+N/新增未到貨/確認到貨都是「這次異動幾項商品、各填多少」的同一種形狀,共用多列輸入區
+  const isMulti = ["restock", "orderStock", "confirmArrival"].includes(mode);
+  document.getElementById("adjustSingleSection").style.display = isMulti ? "none" : "";
+  document.getElementById("adjustMultiSection").style.display = isMulti ? "" : "none";
+  if (isMulti) {
+    document.getElementById("restockLines").innerHTML = "";
+    addRestockLine();
+  }
   if (mode === "restock") {
     document.getElementById("adjustModeHint").textContent = "進貨到了,可以一次登記好幾項商品,各填這次實際到貨的數量,會直接加到目前庫存上,不用自己算現在庫存是多少。";
     document.getElementById("adjustSubmitBtn").textContent = "送出進貨";
-    document.getElementById("restockLines").innerHTML = "";
-    addRestockLine();
   } else if (mode === "assemble") {
     document.getElementById("adjustModeHint").textContent = "選要組裝的套組、填這次組裝幾組,系統會自動扣掉裡面每個單品的庫存,並把這個套組自己的庫存加上去。";
     document.getElementById("adjustQtyLabel").textContent = "這次組裝幾組";
@@ -1722,12 +1726,10 @@ window.setAdjustMode = function (mode) {
     document.getElementById("adjustQtyLabel").textContent = "這次拆解幾組";
     document.getElementById("adjustSubmitBtn").textContent = "送出拆解";
   } else if (mode === "orderStock") {
-    document.getElementById("adjustModeHint").textContent = "跟廠商下訂但還沒到貨,先登記數量,不會影響目前庫存,到貨後再用「確認到貨」轉成實際庫存。";
-    document.getElementById("adjustQtyLabel").textContent = "這次下訂幾件";
+    document.getElementById("adjustModeHint").textContent = "跟廠商下訂但還沒到貨,可以一次登記好幾項商品,各填這次下訂的數量,不會影響目前庫存,到貨後再用「確認到貨」轉成實際庫存。";
     document.getElementById("adjustSubmitBtn").textContent = "送出未到貨登記";
   } else if (mode === "confirmArrival") {
-    document.getElementById("adjustModeHint").textContent = "貨到了,填實際到貨的數量,會從未到貨庫存扣掉、同時加進目前庫存。";
-    document.getElementById("adjustQtyLabel").textContent = "這次到貨幾件";
+    document.getElementById("adjustModeHint").textContent = "貨到了,可以一次確認好幾項商品,各填這次實際到貨的數量,會從未到貨庫存扣掉、同時加進目前庫存。";
     document.getElementById("adjustSubmitBtn").textContent = "送出到貨確認";
   } else {
     document.getElementById("adjustModeHint").textContent = "盤點後發現數量不對,填入實際數字就好,差額會自動算出來。點下面清單裡的商品可以直接帶入。";
@@ -1741,7 +1743,7 @@ window.submitAdjust = async function () {
   const btn = document.getElementById("adjustSubmitBtn");
   if (previewMode) { statusEl.textContent = "預覽模式,不會真的送出"; statusEl.className = "status-msg"; return; }
 
-  if (adjustMode === "restock") {
+  if (["restock", "orderStock", "confirmArrival"].includes(adjustMode)) {
     const lines = getRestockLines();
     if (lines.length === 0) { statusEl.textContent = "請至少選一項商品並填數量"; statusEl.className = "status-msg err"; return; }
     btn.disabled = true;
@@ -1749,7 +1751,7 @@ window.submitAdjust = async function () {
     statusEl.className = "status-msg";
     try {
       const docRefs = await Promise.all(lines.map((line) => addDoc(collection(db, "pendingActions"), {
-        type: "restock", code: line.code, name: line.name, qty: line.qty,
+        type: adjustMode, code: line.code, name: line.name, qty: line.qty,
         date: todayISO(), createdAt: serverTimestamp(), synced: false,
       })));
       statusEl.textContent = `已送出${lines.length}項,等待同步確認…`;
@@ -1779,11 +1781,6 @@ window.submitAdjust = async function () {
     // 同步端(assembleKit)本身是純疊加寫法,負數直接就會反過來動作,不用另外寫一套拆解邏輯
     const signedQty = adjustMode === "disassemble" ? -qtyValue : qtyValue;
     payload = { type: "assembleKit", code, name: kitProduct ? kitProduct.name : code, qty: signedQty, components };
-  } else if (adjustMode === "orderStock" || adjustMode === "confirmArrival") {
-    const code = document.getElementById("adjustProduct").dataset.value;
-    const product = PRODUCTS.find((p) => p.code === code);
-    if (!product) { statusEl.textContent = "請選擇商品"; statusEl.className = "status-msg err"; return; }
-    payload = { type: adjustMode, code: product.code, name: product.name, qty: qtyValue };
   } else {
     const code = document.getElementById("adjustProduct").dataset.value;
     const product = PRODUCTS.find((p) => p.code === code);
