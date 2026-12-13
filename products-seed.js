@@ -34,5 +34,6 @@ export const PRODUCTS = [
   { code: "養胃酵素", name: "養胃酵素", price: 1070, vipPrice: 1030 },
   { code: "能量果凍", name: "能量果凍", price: 1990, vipPrice: 1800 },
   { code: "關節組", name: "關節組", price: 2370, vipPrice: 2250 },
+  { code: "關節保健(盒)", name: "關節保健(盒)", price: 0 },
   { code: "黑蒜魚油", name: "黑蒜魚油", price: 1230, vipPrice: 1130 },
 ];
