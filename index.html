@@ -267,7 +267,7 @@
   .stock-record-name { font-size: 14px; color: var(--ink); }
   .stock-record-code { font-size: 11px; color: var(--ink-soft); margin-top: 1px; }
   .stock-record-qty { font-size: 16px; font-weight: 900; color: var(--ink); flex-shrink: 0; text-align: right; }
-  .stock-record-pending { font-size: 11px; color: var(--accent); text-align: right; margin-top: 1px; }
+  .stock-record-pending { font-size: 11px; color: var(--accent); text-align: right; margin-top: 1px; font-weight: 700; text-decoration: underline; cursor: pointer; }
   .stock-record { cursor: pointer; }
   .stock-record:active { background: var(--accent-soft); }
   .stock-total { cursor: default; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -1614,7 +1614,7 @@ window.renderStockList = function renderStockList() {
       </div>
       <div>
         <div class="stock-record-qty">${s.stock}</div>
-        ${s.pending ? `<div class="stock-record-pending">未到貨 ${s.pending}</div>` : ""}
+        ${s.pending ? `<div class="stock-record-pending" onclick="confirmArrivalQuick('${escapeHtml(s.code).replace(/'/g, "\\'")}', event)">未到貨 ${s.pending} · 確認到貨</div>` : ""}
       </div>
     </div>
   `).join("") + `
@@ -1625,8 +1625,34 @@ window.renderStockList = function renderStockList() {
   `;
 };
 
+// 把商品帶進「進貨+N/新增未到貨/確認到貨」共用的多列輸入區:優先找還沒選商品的空列,
+// 沒有空列才新增一列,避免每點一次都多開一列
+function fillMultiLineWithProduct(code) {
+  const lines = document.querySelectorAll("#restockLines .line-item");
+  let targetLine = Array.from(lines).find((line) => !line.querySelector('[data-role="product"]').dataset.value);
+  if (!targetLine) {
+    addRestockLine();
+    const all = document.querySelectorAll("#restockLines .line-item");
+    targetLine = all[all.length - 1];
+  }
+  const option = PRODUCT_OPTIONS.find((o) => o.code === code);
+  const productBtn = targetLine.querySelector('[data-role="product"]');
+  if (option && productBtn) {
+    productBtn.dataset.value = option.code;
+    productBtn.textContent = option.label;
+    productBtn.classList.remove("placeholder");
+    productBtn.insertAdjacentHTML("beforeend", `<span class="chevron">▾</span>`);
+  }
+  const qtyInput = targetLine.querySelector('[data-role="qty"]');
+  if (qtyInput) { qtyInput.focus(); qtyInput.select(); }
+}
+
 // 點庫存檢表裡的商品,直接把該商品帶進上面的庫存修正表單,不用再從選單裡搜一次
 window.selectStockForAdjust = function (code) {
+  if (["restock", "orderStock", "confirmArrival"].includes(adjustMode)) {
+    fillMultiLineWithProduct(code);
+    return;
+  }
   const option = PRODUCT_OPTIONS.find((o) => o.code === code);
   const target = document.getElementById("adjustProduct");
   if (option && target) {
@@ -1637,6 +1663,14 @@ window.selectStockForAdjust = function (code) {
   }
   const qtyInput = document.getElementById("adjustQty");
   if (qtyInput) { qtyInput.focus(); qtyInput.select(); }
+};
+
+// 2026-12-13新增:庫存檢表裡「未到貨」旁邊直接點一下就切到「確認到貨」模式並帶入這個商品,
+// 不用自己先切模式、再從選單裡找一次
+window.confirmArrivalQuick = function (code, event) {
+  if (event) event.stopPropagation(); // 不要連帶觸發外層stock-record的onclick(selectStockForAdjust)
+  setAdjustMode("confirmArrival");
+  fillMultiLineWithProduct(code);
 };
 
 // ── 客戶總消費(只要在銷售明細出現過的客戶都會加總) ──
