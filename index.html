@@ -266,7 +266,8 @@
   .stock-record:last-child { border-bottom: none; }
   .stock-record-name { font-size: 14px; color: var(--ink); }
   .stock-record-code { font-size: 11px; color: var(--ink-soft); margin-top: 1px; }
-  .stock-record-qty { font-size: 16px; font-weight: 900; color: var(--ink); flex-shrink: 0; }
+  .stock-record-qty { font-size: 16px; font-weight: 900; color: var(--ink); flex-shrink: 0; text-align: right; }
+  .stock-record-pending { font-size: 11px; color: var(--accent); text-align: right; margin-top: 1px; }
   .stock-record { cursor: pointer; }
   .stock-record:active { background: var(--accent-soft); }
   .stock-total { cursor: default; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -364,11 +365,13 @@
     <div class="tab-view" id="tabAdjust">
       <div class="card">
         <h2>庫存修正</h2>
-        <div class="perf-toggle">
+        <div class="perf-toggle" style="flex-wrap:wrap">
           <button class="active" data-mode="adjust" onclick="setAdjustMode('adjust')">盤點修正</button>
           <button data-mode="restock" onclick="setAdjustMode('restock')">進貨+N</button>
           <button data-mode="assemble" onclick="setAdjustMode('assemble')">組裝</button>
           <button data-mode="disassemble" onclick="setAdjustMode('disassemble')">拆解</button>
+          <button data-mode="orderStock" onclick="setAdjustMode('orderStock')">新增未到貨</button>
+          <button data-mode="confirmArrival" onclick="setAdjustMode('confirmArrival')">確認到貨</button>
         </div>
         <p id="adjustModeHint">盤點後發現數量不對,填入實際數字就好,差額會自動算出來。點下面清單裡的商品可以直接帶入。</p>
         <div id="adjustSingleSection">
@@ -733,12 +736,18 @@ function describeAdjustAction(a) {
     const qty = Number(a.qty) || 0;
     return `${qty >= 0 ? "組裝" : "拆解"} ${name} x${Math.abs(qty)}`;
   }
+  if (a.type === "orderStock") {
+    return `新增未到貨 ${name} +${a.qty}`;
+  }
+  if (a.type === "confirmArrival") {
+    return `確認到貨 ${name} +${a.qty}`;
+  }
   return `${a.type} ${name}`;
 }
 function renderAdjustHistory(docs) {
   const el = document.getElementById("adjustHistoryContent");
   if (!el) return;
-  const relevant = docs.filter((d) => ["restock", "stockAdjust", "assembleKit"].includes(d.type)).slice(0, 10);
+  const relevant = docs.filter((d) => ["restock", "stockAdjust", "assembleKit", "orderStock", "confirmArrival"].includes(d.type)).slice(0, 10);
   if (relevant.length === 0) {
     el.innerHTML = `<div class="list-empty">還沒有庫存修正紀錄。</div>`;
     return;
@@ -1603,7 +1612,10 @@ window.renderStockList = function renderStockList() {
         <div class="stock-record-name">${escapeHtml(s.name || s.code)}</div>
         <div class="stock-record-code">${escapeHtml(s.code)}</div>
       </div>
-      <div class="stock-record-qty">${s.stock}</div>
+      <div>
+        <div class="stock-record-qty">${s.stock}</div>
+        ${s.pending ? `<div class="stock-record-pending">未到貨 ${s.pending}</div>` : ""}
+      </div>
     </div>
   `).join("") + `
     <div class="stock-record stock-total">
@@ -1709,6 +1721,14 @@ window.setAdjustMode = function (mode) {
     document.getElementById("adjustModeHint").textContent = "選要拆解的套組、填這次拆解幾組,系統會自動把套組庫存扣掉,裡面每個單品的庫存各加回去,方便拿其中一項單品去補別的需求。";
     document.getElementById("adjustQtyLabel").textContent = "這次拆解幾組";
     document.getElementById("adjustSubmitBtn").textContent = "送出拆解";
+  } else if (mode === "orderStock") {
+    document.getElementById("adjustModeHint").textContent = "跟廠商下訂但還沒到貨,先登記數量,不會影響目前庫存,到貨後再用「確認到貨」轉成實際庫存。";
+    document.getElementById("adjustQtyLabel").textContent = "這次下訂幾件";
+    document.getElementById("adjustSubmitBtn").textContent = "送出未到貨登記";
+  } else if (mode === "confirmArrival") {
+    document.getElementById("adjustModeHint").textContent = "貨到了,填實際到貨的數量,會從未到貨庫存扣掉、同時加進目前庫存。";
+    document.getElementById("adjustQtyLabel").textContent = "這次到貨幾件";
+    document.getElementById("adjustSubmitBtn").textContent = "送出到貨確認";
   } else {
     document.getElementById("adjustModeHint").textContent = "盤點後發現數量不對,填入實際數字就好,差額會自動算出來。點下面清單裡的商品可以直接帶入。";
     document.getElementById("adjustQtyLabel").textContent = "實際庫存數量";
@@ -1759,6 +1779,11 @@ window.submitAdjust = async function () {
     // 同步端(assembleKit)本身是純疊加寫法,負數直接就會反過來動作,不用另外寫一套拆解邏輯
     const signedQty = adjustMode === "disassemble" ? -qtyValue : qtyValue;
     payload = { type: "assembleKit", code, name: kitProduct ? kitProduct.name : code, qty: signedQty, components };
+  } else if (adjustMode === "orderStock" || adjustMode === "confirmArrival") {
+    const code = document.getElementById("adjustProduct").dataset.value;
+    const product = PRODUCTS.find((p) => p.code === code);
+    if (!product) { statusEl.textContent = "請選擇商品"; statusEl.className = "status-msg err"; return; }
+    payload = { type: adjustMode, code: product.code, name: product.name, qty: qtyValue };
   } else {
     const code = document.getElementById("adjustProduct").dataset.value;
     const product = PRODUCTS.find((p) => p.code === code);

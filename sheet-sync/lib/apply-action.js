@@ -166,6 +166,28 @@ async function applyRestock(sheets, action) {
   await addToRestockColumn(sheets, action.code, action.date, action.qty);
 }
 
+// 2026-12-13新增:未到貨庫存(商品表K欄),單純一個累加數字,不像現有庫存要照日期欄逐筆記錄,
+// 不用套用addToRestockColumn那套「找/建今天欄位」的邏輯
+async function addToPendingStock(sheets, code, delta) {
+  const row = await findRowByValue(sheets, "商品", 2, code, 200);
+  if (!row) throw new Error(`商品表找不到代號: ${code}`);
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `商品!K${row}`, valueRenderOption: "UNFORMATTED_VALUE" });
+  const current = (res.data.values && Number(res.data.values[0][0])) || 0;
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: SPREADSHEET_ID, range: `商品!K${row}`, valueInputOption: "RAW",
+    requestBody: { values: [[current + delta]] },
+  });
+}
+
+async function applyOrderStock(sheets, action) {
+  await addToPendingStock(sheets, action.code, action.qty);
+}
+
+async function applyConfirmArrival(sheets, action) {
+  await addToPendingStock(sheets, action.code, -1 * action.qty);
+  await addToRestockColumn(sheets, action.code, action.date, action.qty);
+}
+
 async function applyAssembleKit(sheets, action) {
   const deltas = {};
   for (const comp of action.components) {
@@ -260,6 +282,8 @@ async function applyAction(action) {
     case "restock": return applyRestock(sheets, action);
     case "assembleKit": return applyAssembleKit(sheets, action);
     case "plantDiamond": return applyPlantDiamond(sheets, action);
+    case "orderStock": return applyOrderStock(sheets, action);
+    case "confirmArrival": return applyConfirmArrival(sheets, action);
     default: throw new Error("未知的 action type: " + action.type);
   }
 }

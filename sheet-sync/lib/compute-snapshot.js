@@ -25,7 +25,7 @@ async function computeSnapshot() {
   const sheets = getSheets();
 
   // ---- 商品:rvByCode + stockList ----
-  const prodRes = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: "商品!A1:J200", valueRenderOption: "UNFORMATTED_VALUE" });
+  const prodRes = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: "商品!A1:K200", valueRenderOption: "UNFORMATTED_VALUE" });
   const prodRows = prodRes.data.values || [];
   const rvByCode = {};
   const stockList = [];
@@ -33,9 +33,9 @@ async function computeSnapshot() {
     const r = prodRows[i];
     const threshold = r[5]; // F欄
     if (!threshold && threshold !== 0) continue; // 跳過分類標題列/空白列
-    const code = r[1], name = r[2], rv = Number(r[3]) || 0, stock = Number(r[6]) || 0;
+    const code = r[1], name = r[2], rv = Number(r[3]) || 0, stock = Number(r[6]) || 0, pending = Number(r[10]) || 0;
     rvByCode[code] = rv;
-    stockList.push({ code, name, stock });
+    stockList.push({ code, name, stock, pending });
   }
 
   // ---- 銷售明細:dailyTotals, salesList, totalsByCustomer ----
