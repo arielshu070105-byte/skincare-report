@@ -370,7 +370,7 @@
           <button data-mode="restock" onclick="setAdjustMode('restock')">進貨+N</button>
           <button data-mode="assemble" onclick="setAdjustMode('assemble')">組裝</button>
           <button data-mode="disassemble" onclick="setAdjustMode('disassemble')">拆解</button>
-          <button data-mode="orderStock" onclick="setAdjustMode('orderStock')">新增未到貨</button>
+          <button data-mode="orderStock" onclick="setAdjustMode('orderStock')">未到貨</button>
           <button data-mode="confirmArrival" onclick="setAdjustMode('confirmArrival')">確認到貨</button>
         </div>
         <p id="adjustModeHint">盤點後發現數量不對,填入實際數字就好,差額會自動算出來。點下面清單裡的商品可以直接帶入。</p>
@@ -737,7 +737,7 @@ function describeAdjustAction(a) {
     return `${qty >= 0 ? "組裝" : "拆解"} ${name} x${Math.abs(qty)}`;
   }
   if (a.type === "orderStock") {
-    return `新增未到貨 ${name} +${a.qty}`;
+    return `未到貨 ${name} +${a.qty}`;
   }
   if (a.type === "confirmArrival") {
     return `確認到貨 ${name} +${a.qty}`;
