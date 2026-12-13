@@ -501,7 +501,7 @@
 <script type="module">
 import { initFirebase, loadConfig, saveConfig, parseConfigInput } from "./firebase-init.js?v=6ac8191b";
 import { escapeHtml, formatCurrency, todayISO, uid } from "./shared.js?v=1006f5e8";
-import { PRODUCTS } from "./products-seed.js?v=3f0ab068";
+import { PRODUCTS } from "./products-seed.js?v=51816f39";
 import { COMBOS } from "./combos-seed.js?v=89c50427";
 
 // 10件組是真的手動組裝的成品(裡面含1+2面膜這個子成品)。1+2面膜、4+5+6平常是直接跟
@@ -1602,9 +1602,13 @@ window.renderStockList = function renderStockList() {
     el.innerHTML = `<div class="list-empty">還沒有庫存資料。</div>`;
     return;
   }
+  // 庫存總金額要跟Excel的算法對齊:大部分商品用price,但韓國訂單那13項Excel是用成本價(cost)算,
+  // 不是賣客戶的實際售價,見products-seed.js裡cost欄位的說明
   const totalValue = stockList.reduce((sum, s) => {
     const product = PRODUCTS.find((p) => p.code === s.code);
-    return sum + (product ? product.price * s.stock : 0);
+    if (!product) return sum;
+    const unitValue = product.cost != null ? product.cost : product.price;
+    return sum + unitValue * s.stock;
   }, 0);
   el.innerHTML = stockList.map((s) => `
     <div class="stock-record" onclick="selectStockForAdjust('${escapeHtml(s.code).replace(/'/g, "\\'")}')">
